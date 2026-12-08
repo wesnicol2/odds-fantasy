@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isCountMetric, metricLabel, sortMetrics } from './analysis/metrics';
 import {
   fetchBestLineup,
+  fetchDefenseAdvisor,
   fetchDefenses,
   fetchHealth,
   fetchLeagueResolution,
@@ -11,6 +12,7 @@ import {
 } from './api/client';
 import { AppSettings } from './components/AppSettings';
 import { DashboardView } from './components/DashboardView';
+import { DefenseAdvisorView } from './components/DefenseAdvisorView';
 import { DefenseView } from './components/DefenseView';
 import { type LeagueSelectionSummary, LeagueSetup } from './components/LeagueSetup';
 import { LineupView } from './components/LineupView';
@@ -22,11 +24,17 @@ import { ProbabilityChart } from './components/ProbabilityChart';
 import { StatProbabilityChart } from './components/StatProbabilityChart';
 import { savedLeagueIdentity } from './identity';
 import './navigation.css';
-import { useWorkspaceStore, type WeekWindow, type WorkspaceView } from './state/workspace';
+import {
+  type DefenseHorizon,
+  useWorkspaceStore,
+  type WeekWindow,
+  type WorkspaceView,
+} from './state/workspace';
 import type {
   BenchPressureRow,
   BuildInfo,
   ChartEvidence,
+  DefenseAdvisorResponse,
   DefenseResponse,
   LineupResponse,
   PlayerOddsDetails,
@@ -69,22 +77,25 @@ function lineupKey(identity: string, mode: string, week: string, target: string)
   return `${identity}:${mode}:${week}:${target}`;
 }
 
-function routeFromLocation(): { view: WorkspaceView; week: WeekWindow } {
+function routeFromLocation(): { view: WorkspaceView; week: WeekWindow; horizon: DefenseHorizon } {
   const params = new URLSearchParams(window.location.search);
   const requestedView = params.get('view');
   const view = views.some(([value]) => value === requestedView)
     ? (requestedView as WorkspaceView)
     : 'dashboard';
   const week = params.get('week') === 'next' ? 'next' : 'this';
-  return { view, week };
+  const horizon =
+    view === 'defenses' && params.get('advisor') === 'playoffs' ? 'playoffs' : 'weekly';
+  return { view, week, horizon };
 }
 
-function routeUrl(view: WorkspaceView, week: WeekWindow): string {
+function routeUrl(view: WorkspaceView, week: WeekWindow, horizon: DefenseHorizon): string {
   const url = new URL(window.location.href);
   url.search = '';
   if (view !== 'dashboard') {
     url.searchParams.set('view', view);
     url.searchParams.set('week', week);
+    if (view === 'defenses' && horizon === 'playoffs') url.searchParams.set('advisor', 'playoffs');
   }
   return `${url.pathname}${url.search}`;
 }
@@ -99,6 +110,7 @@ function buildTimestamp(value: string | null): string {
 export function App() {
   const view = useWorkspaceStore((state) => state.view);
   const week = useWorkspaceStore((state) => state.week);
+  const defenseHorizon = useWorkspaceStore((state) => state.defenseHorizon);
   const metric = useWorkspaceStore((state) => state.metric);
   const dataMode = useWorkspaceStore((state) => state.dataMode);
   const target = useWorkspaceStore((state) => state.targetFantasyPoints);
@@ -108,6 +120,7 @@ export function App() {
   const selectedPositions = useWorkspaceStore((state) => state.selectedPositions);
   const setView = useWorkspaceStore((state) => state.setView);
   const setWeek = useWorkspaceStore((state) => state.setWeek);
+  const setDefenseHorizon = useWorkspaceStore((state) => state.setDefenseHorizon);
   const setMetric = useWorkspaceStore((state) => state.setMetric);
   const setDataMode = useWorkspaceStore((state) => state.setDataMode);
   const setTarget = useWorkspaceStore((state) => state.setTargetFantasyPoints);
@@ -133,6 +146,13 @@ export function App() {
   const [defensePayload, setDefensePayload] = useState<DefenseResponse | null>(null);
   const [defenseLoading, setDefenseLoading] = useState(false);
   const [defenseError, setDefenseError] = useState<string | null>(null);
+  const [advisorResult, setAdvisorResult] = useState<{
+    key: string;
+    payload: DefenseAdvisorResponse;
+  } | null>(null);
+  const [advisorLoading, setAdvisorLoading] = useState(false);
+  const [advisorError, setAdvisorError] = useState<string | null>(null);
+  const [advisorRefresh, setAdvisorRefresh] = useState(0);
   const [lineupPayload, setLineupPayload] = useState<LineupResponse | null>(null);
   const [lineupLoading, setLineupLoading] = useState(false);
   const [lineupError, setLineupError] = useState<string | null>(null);
@@ -150,6 +170,9 @@ export function App() {
   const detailsRef = useRef<Record<string, PlayerOddsDetails>>({});
   const detailInflightRef = useRef(new Set<string>());
   const defensesRef = useRef<Record<string, DefenseResponse>>({});
+  const advisorRef = useRef<Record<string, { payload: DefenseAdvisorResponse; loadedAt: number }>>(
+    {},
+  );
   const lineupsRef = useRef<Record<string, LineupResponse>>({});
   const initializedWeekRef = useRef<string | null>(null);
   const pendingComparisonRef = useRef<{
@@ -160,6 +183,10 @@ export function App() {
 
   const identityReady = Boolean(identity.leagueId && identity.rosterId);
   const identityKey = `${identity.leagueId ?? ''}:${identity.rosterId ?? ''}`;
+
+  const advisorKey = `${identityKey}:${dataMode}`;
+  const advisorPayload = advisorResult?.key === advisorKey ? advisorResult.payload : null;
+  const advisorActive = view === 'defenses' && defenseHorizon === 'playoffs';
 
   // Only the active, primary page fetch owns the modal. Player evidence preloads
   // stay nonblocking, and a stale request cannot close a newer loading session.
@@ -191,6 +218,7 @@ export function App() {
     setOddsLoading(null);
     setLoading(false);
     setDefenseLoading(false);
+    setAdvisorLoading(false);
     setLineupLoading(false);
     setDashboardLoading(false);
     setCanceledLoadView(view);
@@ -208,14 +236,15 @@ export function App() {
   }, [loadingToken]);
 
   const navigateTo = useCallback(
-    (nextView: WorkspaceView, nextWeek: WeekWindow = week) => {
+    (nextView: WorkspaceView, nextWeek: WeekWindow = week, horizon: DefenseHorizon = 'weekly') => {
       setCanceledLoadView(null);
       setView(nextView);
+      setDefenseHorizon(nextView === 'defenses' ? horizon : 'weekly');
       if (nextView !== 'dashboard') setWeek(nextWeek);
-      window.history.pushState({}, '', routeUrl(nextView, nextWeek));
+      window.history.pushState({}, '', routeUrl(nextView, nextWeek, horizon));
       window.scrollTo({ top: 0 });
     },
-    [setView, setWeek, week],
+    [setDefenseHorizon, setView, setWeek, week],
   );
 
   const loadPlayerDetails = useCallback(
@@ -257,13 +286,15 @@ export function App() {
   useEffect(() => {
     const syncRoute = () => {
       const route = routeFromLocation();
+      setCanceledLoadView(null);
       setView(route.view);
+      setDefenseHorizon(route.horizon);
       if (route.view !== 'dashboard') setWeek(route.week);
     };
     syncRoute();
     window.addEventListener('popstate', syncRoute);
     return () => window.removeEventListener('popstate', syncRoute);
-  }, [setView, setWeek]);
+  }, [setDefenseHorizon, setView, setWeek]);
 
   useEffect(() => {
     if (!identity.leagueId || !identity.rosterId) {
@@ -407,7 +438,10 @@ export function App() {
   useEffect(() => {
     // Retry intentionally invalidates this request without changing its API parameters.
     void refreshAttempt;
-    if (view !== 'defenses' || !identityReady) return;
+    if (view !== 'defenses' || defenseHorizon !== 'weekly' || !identityReady) {
+      setDefenseLoading(false);
+      return;
+    }
     const key = defenseKey(identityKey, dataMode, week);
     const cached = defensesRef.current[key];
     if (cached) {
@@ -442,7 +476,69 @@ export function App() {
       controller.abort();
       progress.finish();
     };
-  }, [beginOddsLoad, dataMode, identityKey, identityReady, refreshAttempt, view, week]);
+  }, [
+    beginOddsLoad,
+    dataMode,
+    defenseHorizon,
+    identityKey,
+    identityReady,
+    refreshAttempt,
+    view,
+    week,
+  ]);
+
+  useEffect(() => {
+    void refreshAttempt;
+    void advisorRefresh;
+    if (!advisorActive || !identityReady) {
+      setAdvisorLoading(false);
+      return;
+    }
+
+    const cached = advisorRef.current[advisorKey];
+    // This advisor is a daily monitoring tool: navigation reuses only recent
+    // results, and the explicit Refresh button can always request new data.
+    if (cached && Date.now() - cached.loadedAt < 5 * 60_000) {
+      setAdvisorResult({ key: advisorKey, payload: cached.payload });
+      setAdvisorError(null);
+      setAdvisorLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const progress = beginOddsLoad(controller, 'Loading playoff defense advisor');
+    setAdvisorLoading(true);
+    setAdvisorError(null);
+    fetchDefenseAdvisor(dataMode, controller.signal)
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        advisorRef.current[advisorKey] = { payload, loadedAt: Date.now() };
+        setAdvisorResult({ key: advisorKey, payload });
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) {
+          setAdvisorError(
+            reason instanceof Error ? reason.message : 'Could not load playoff advisor.',
+          );
+        }
+      })
+      .finally(() => {
+        progress.finish();
+        if (!controller.signal.aborted) setAdvisorLoading(false);
+      });
+    return () => {
+      controller.abort();
+      progress.finish();
+    };
+  }, [
+    advisorActive,
+    advisorKey,
+    advisorRefresh,
+    beginOddsLoad,
+    dataMode,
+    identityReady,
+    refreshAttempt,
+  ]);
 
   useEffect(() => {
     // Retry intentionally invalidates this request without changing its API parameters.
@@ -779,6 +875,7 @@ export function App() {
     detailsRef.current = {};
     detailInflightRef.current.clear();
     defensesRef.current = {};
+    advisorRef.current = {};
     lineupsRef.current = {};
     initializedWeekRef.current = null;
     pendingComparisonRef.current = null;
@@ -787,6 +884,7 @@ export function App() {
     setDetailsByKey({});
     setLoadingDetailKeys([]);
     setDefensePayload(null);
+    setAdvisorResult(null);
     setLineupPayload(null);
     setDashboardLineup(null);
     setDashboardDefensesThis(null);
@@ -811,7 +909,9 @@ export function App() {
       : view === 'players'
         ? loading
         : view === 'defenses'
-          ? defenseLoading
+          ? advisorActive
+            ? advisorLoading
+            : defenseLoading
           : lineupLoading;
   const activeRatelimit =
     view === 'dashboard'
@@ -819,7 +919,9 @@ export function App() {
       : view === 'players'
         ? report?.ratelimit
         : view === 'defenses'
-          ? defensePayload?.ratelimit
+          ? advisorActive
+            ? advisorPayload?.ratelimit
+            : defensePayload?.ratelimit
           : lineupPayload?.ratelimit;
 
   const rankingPane = (
@@ -1023,30 +1125,46 @@ export function App() {
 
       {view !== 'dashboard' ? (
         <div className="view-context">
-          <span className="view-context-label">Week</span>
+          <span className="view-context-label">{view === 'defenses' ? 'Horizon' : 'Week'}</span>
           <fieldset className="week-switch">
-            <legend className="sr-only">Week window</legend>
+            <legend className="sr-only">
+              {view === 'defenses' ? 'Defense horizon' : 'Week window'}
+            </legend>
             <button
-              className={week === 'this' ? 'active' : ''}
+              className={!advisorActive && week === 'this' ? 'active' : ''}
+              aria-pressed={!advisorActive && week === 'this'}
               onClick={() => navigateTo(view, 'this')}
               type="button"
             >
               This week
             </button>
             <button
-              className={week === 'next' ? 'active' : ''}
+              className={!advisorActive && week === 'next' ? 'active' : ''}
+              aria-pressed={!advisorActive && week === 'next'}
               onClick={() => navigateTo(view, 'next')}
               type="button"
             >
               Next week
             </button>
+            {view === 'defenses' ? (
+              <button
+                className={advisorActive ? 'active' : ''}
+                aria-pressed={advisorActive}
+                onClick={() => navigateTo('defenses', week, 'playoffs')}
+                type="button"
+              >
+                Playoff advisor
+              </button>
+            ) : null}
           </fieldset>
         </div>
       ) : null}
 
       {canceledLoadView === view ? (
         <div className="odds-canceled-note" role="status">
-          Odds refresh canceled. Existing results remain available.
+          {advisorActive
+            ? 'Advisor refresh canceled. Existing results remain available.'
+            : 'Odds refresh canceled. Existing results remain available.'}
           <button
             type="button"
             onClick={() => {
@@ -1084,7 +1202,21 @@ export function App() {
       ) : null}
 
       {view === 'defenses' ? (
-        <DefenseView payload={defensePayload} loading={defenseLoading} error={defenseError} />
+        advisorActive ? (
+          <DefenseAdvisorView
+            payload={advisorPayload}
+            loading={advisorLoading}
+            error={advisorError}
+            identityReady={identityReady}
+            onRefresh={() => {
+              delete advisorRef.current[advisorKey];
+              setCanceledLoadView(null);
+              setAdvisorRefresh((value) => value + 1);
+            }}
+          />
+        ) : (
+          <DefenseView payload={defensePayload} loading={defenseLoading} error={defenseError} />
+        )
       ) : null}
 
       {view === 'lineup' ? (
@@ -1114,6 +1246,7 @@ export function App() {
           label={oddsLoading.label}
           completed={oddsLoading.completed}
           total={oddsLoading.total}
+          advisor={advisorActive}
           onCancel={cancelOddsLoad}
         />
       ) : null}
