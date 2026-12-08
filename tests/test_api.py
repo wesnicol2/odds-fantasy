@@ -60,6 +60,20 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(payload["defenses"][0]["implied_total"], 17.5)
         self.assertEqual(mock_defenses.call_args.kwargs["week"], "next")
 
+    @patch("oddsfantasy.api.defense_advisor.list_defense_advisor")
+    def test_defense_advisor_endpoint(self, mock_advisor):
+        mock_advisor.return_value = {"weeks": [16, 17], "defenses": []}
+        status, _, payload = wsgi_get("/defense-advisor?league_id=L1&roster_id=7&mode=cache")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(payload["weeks"], [16, 17])
+        self.assertEqual(mock_advisor.call_args.kwargs["roster_id"], 7)
+        self.assertEqual(mock_advisor.call_args.kwargs["cache_mode"], "cache")
+
+    def test_defense_advisor_rejects_unknown_mode(self):
+        status, _, payload = wsgi_get("/defense-advisor?mode=invalid")
+        self.assertTrue(status.startswith("400"))
+        self.assertEqual(payload["error"], "invalid_odds_data_mode")
+
     @patch("oddsfantasy.api.compute_best_lineup")
     def test_best_lineup_endpoint(self, mock_lineup):
         mock_lineup.return_value = {

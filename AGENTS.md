@@ -3,6 +3,7 @@
 `README.md` explains use, `CONTRIBUTING.md` owns process,
 `docs/fantasy-projection-methodology.md` is the mathematical contract, and
 `docs/design.md` is the UI/visualization contract.
+`docs/defense-advisor.md` specifies the playoff DST advisor.
 
 ## Product boundary
 
@@ -10,7 +11,7 @@ The application has four primary destinations:
 
 1. **Dashboard** — the default low-noise command center. Before kickoff it synthesizes this week's ideal Mid lineup; after games begin it becomes the best remaining lineup, with started decisions frozen, plus optimizer-derived bench pressure and the best available/owned defenses for this week and next week.
 2. **Players** — one linked analytical workstation: roster ranking, Floor / Mid / Ceiling, fantasy/stat probability visualizations, position/player comparison filters, Target FP and a persistent evidence inspector.
-3. **Defenses** — all NFL defenses sorted by opponent implied team total, with Sleeper league ownership.
+3. **Defenses** — all NFL defenses sorted by opponent implied team total, with Sleeper league ownership; a separate Playoff advisor evaluates Weeks 16 and 17 together.
 4. **Lineup** — maximize Floor, Mid, or Ceiling across the league's actual modeled starter slots while respecting decisions already locked by kickoff.
 
 Live scoring uses Sleeper's current-week matchups and per-game schedule status. The schedule is cached briefly (60s), not for a full season, since date-only records transition from `pre_game` to `in_game` to `complete`. Explicit started statuses take precedence over any stale scheduled kickoff. Missing matchup points are not fabricated as 0: the optimizer freezes the slot, but its total remains unknown until Sleeper provides scoring. Already-started players show actuals rather than pregame distributions in the Players workspace; the lineup optimizer still uses the selected target for unstarted slots.
@@ -165,6 +166,17 @@ Defense ranking is intentionally separate from the player-prop model.
 Dashboard does not rerank defenses in the browser. It keeps the server order, removes defenses owned by another fantasy team, removes non-playable rows, and shows only the first few Available/Yours rows for each week. The full evidence/ranking remains in Defenses.
 
 Lineup also needs a DEF Floor/Mid/Ceiling value. That range uses only Sleeper's points-allowed scoring brackets, with a Normal team-score uncertainty around the market implied total. It does **not** estimate sacks, interceptions, fumble recoveries or defensive touchdowns. Keep that limitation explicit.
+
+## Playoff defense advisor
+
+The playoff advisor is separate from the weekly defense comparison and does not
+change the existing defense math used by Dashboard or Lineup. The backend owns
+the two-week ranking and evidence; the browser displays its order and
+week-specific signals, ownership, lineup conflicts and supplementary lines.
+Do not infer a future injury recovery, starter, coaching change or a missing
+market. The advisor uses completed games only for form and season context;
+market and season context do not rank defenses. It never triggers a player-prop
+refresh to guess future lineup conflicts. See `docs/defense-advisor.md`.
 
 ## Best lineup and bench pressure
 

@@ -369,6 +369,117 @@ def api_fixture(route: Route) -> None:
         )
         return
 
+    if parsed.path == "/defense-advisor":
+        unknown = {
+            "status": "unknown",
+            "detail": "No verified evidence for this week.",
+            "source": None,
+        }
+        week_16 = {
+            "week": 16,
+            "opponent": "Las Vegas Raiders",
+            "opponent_abbr": "LV",
+            "game_date": "2026-12-20",
+            "recent_ppg": 13.4,
+            "recent_games": 4,
+            "recent_scores": [21, 17, 13, 10],
+            "trend": -7.5,
+            "season_rank": 24,
+            "qb": {
+                "status": "backup",
+                "detail": "Backup quarterback confirmed by fixture.",
+                "source": "Fixture injury report",
+                "projected": True,
+                "as_of": "2026-12-07",
+            },
+            "ol": unknown,
+            "coaching": unknown,
+            "conflict_players": ["Alpha Runner"],
+            "conflict_basis": "current_starters",
+            "implied_total": 17.3,
+            "book_count": 2,
+            "score": 28.1,
+            "score_adjustments": {
+                "base": 26.6,
+                "decline_bonus": 1.5,
+                "qb_bonus": 2,
+                "ol_bonus": 0,
+                "coaching_bonus": 0,
+                "conflict_penalty": 2,
+            },
+        }
+        week_17 = {
+            **week_16,
+            "week": 17,
+            "opponent": "Denver Broncos",
+            "opponent_abbr": "DEN",
+            "game_date": "2026-12-27",
+            "recent_ppg": 20.1,
+            "recent_scores": [18, 19, 20, 22],
+            "trend": 2.5,
+            "season_rank": 16,
+            "qb": unknown,
+            "conflict_players": [],
+            "conflict_basis": "week_starters",
+            "implied_total": None,
+            "book_count": 0,
+            "score": 19.9,
+            "score_adjustments": {
+                "base": 19.9,
+                "decline_bonus": 0,
+                "qb_bonus": 0,
+                "ol_bonus": 0,
+                "coaching_bonus": 0,
+                "conflict_penalty": 0,
+            },
+        }
+        missing = {
+            **week_17,
+            "opponent": None,
+            "opponent_abbr": None,
+            "game_date": None,
+            "recent_ppg": None,
+            "recent_games": 0,
+            "recent_scores": [],
+            "trend": None,
+            "season_rank": None,
+            "conflict_players": None,
+            "conflict_basis": "unknown",
+            "score": None,
+            "score_adjustments": None,
+        }
+        fulfill_json(
+            route,
+            {
+                "season": "2026",
+                "weeks": [16, 17],
+                "as_of": "2026-12-08T02:00:00Z",
+                "issues": ["Some playoff betting lines are unavailable."],
+                "note": "Season rank and betting lines are context only.",
+                "defenses": [
+                    {
+                        "defense": "Los Angeles Chargers",
+                        "abbr": "LAC",
+                        "rank": 1,
+                        "combined_score": 21.95,
+                        "availability": "taken",
+                        "owner": "Smoke rival",
+                        "matchups": [week_16, week_17],
+                    },
+                    {
+                        "defense": "Jacksonville Jaguars",
+                        "abbr": "JAX",
+                        "rank": None,
+                        "combined_score": None,
+                        "availability": "available",
+                        "owner": None,
+                        "matchups": [{**missing, "week": 16}, missing],
+                    },
+                ],
+            },
+        )
+        return
+
     if parsed.path == "/defenses":
         fulfill_json(
             route,
@@ -878,6 +989,74 @@ def main() -> None:
 
         detail.get_by_role("button", name="Close", exact=True).click()
         assert page.get_by_role("complementary", name="Defense detail").count() == 0
+
+        # The playoff advisor is a separate Defenses horizon, not a weekly odds reranking.
+        with page.expect_request(
+            lambda request: urlparse(request.url).path == "/defense-advisor"
+        ) as advisor_request:
+            page.get_by_role("button", name="Playoff advisor", exact=True).click()
+        advisor_query = parse_qs(urlparse(advisor_request.value.url).query)
+        assert advisor_query["league_id"] == ["L1"]
+        assert advisor_query["roster_id"] == ["7"]
+        assert advisor_query["mode"] == ["cache"]
+        assert "week" not in advisor_query
+        assert "advisor=playoffs" in page.url
+        advisor = page.get_by_role("main", name="Playoff defense advisor")
+        table = advisor.get_by_role("table", name="Ranked playoff defenses")
+        table.get_by_text("21.95", exact=True).wait_for()
+        first_advisor_row = table.locator("tbody tr").first
+        assert "LAC" in first_advisor_row.inner_text()
+        assert "Taken · Smoke rival" in first_advisor_row.inner_text()
+        assert "13.40" in first_advisor_row.inner_text()
+        assert "Starter conflict: Alpha Runner" in first_advisor_row.inner_text()
+        assert "Current starters · provisional" in first_advisor_row.inner_text()
+        assert "QB: Backup · Provisional" in first_advisor_row.inner_text()
+        assert "Low total" in first_advisor_row.inner_text()
+        assert "Not available" in first_advisor_row.inner_text()
+        assert "Unknown" in first_advisor_row.inner_text()
+        table.get_by_text("Unranked", exact=True).wait_for()
+        advisor.get_by_text("Some playoff betting lines are unavailable.", exact=True).wait_for()
+        first_advisor_row.get_by_text("Week 16 evidence", exact=True).click()
+        week_evidence = first_advisor_row.locator("details[open]")
+        week_evidence.get_by_text(
+            "Backup quarterback confirmed by fixture.", exact=False
+        ).wait_for()
+        week_evidence.get_by_text(
+            "Recent scores (oldest first): 21, 17, 13, 10", exact=True
+        ).wait_for()
+        week_evidence.get_by_text("Kickoff: 2026-12-20", exact=True).wait_for()
+        week_evidence.get_by_text("Evidence date: 2026-12-07", exact=True).wait_for()
+        week_evidence.get_by_text("Starter conflict penalty", exact=True).wait_for()
+        week_evidence.get_by_text("+2.00", exact=True).wait_for()
+
+        # Browser history restores the horizon, while Refresh is explicit and cancelable.
+        page.go_back()
+        defense_view.get_by_text("LAC", exact=True).wait_for()
+        page.go_forward()
+        table.get_by_text("21.95", exact=True).wait_for()
+        held_advisor: list[Route] = []
+
+        def hold_advisor(route: Route) -> None:
+            held_advisor.append(route)
+
+        advisor_pattern = re.compile(r"/defense-advisor\?")
+        page.route(advisor_pattern, hold_advisor)
+        advisor.get_by_role("button", name="Refresh advisor", exact=True).click()
+        advisor_dialog = page.get_by_role("dialog", name="Loading playoff defense advisor")
+        advisor_dialog.wait_for()
+        advisor_dialog.get_by_role("progressbar", name="Advisor refresh progress").wait_for()
+        assert held_advisor
+        page.unroute(advisor_pattern, hold_advisor)
+        advisor_dialog.get_by_role("button", name="Cancel", exact=True).click()
+        advisor_dialog.wait_for(state="hidden")
+        page.get_by_text("Advisor refresh canceled.", exact=False).wait_for()
+        table.get_by_text("21.95", exact=True).wait_for()
+        with page.expect_request(lambda request: urlparse(request.url).path == "/defense-advisor"):
+            page.get_by_role("button", name="Retry", exact=True).click()
+        table.get_by_text("21.95", exact=True).wait_for()
+        advisor.get_by_role("button", name="Refresh advisor", exact=True).wait_for()
+        page.get_by_role("button", name="This week", exact=True).click()
+        defense_view.get_by_text("LAC", exact=True).wait_for()
 
         # Lineup remains the detailed optimizer and exposes unsupported slots explicitly.
         primary_nav.get_by_role("button", name="Lineup", exact=True).click()

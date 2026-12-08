@@ -6,7 +6,7 @@ The app has four focused destinations:
 
 - **Dashboard** — the default decision-first command center: the closest start/sit calls worth checking, this week's ideal Mid lineup before kickoff or best remaining lineup after games begin, and the best available/owned defenses for this week and next week.
 - **Players** — a linked analytical workstation with roster ranking, Floor / Mid / Ceiling, probability curves, position/player filters, Target FP analysis and sportsbook evidence.
-- **Defenses** — every NFL defense ranked by its opponent's implied team total, with league ownership shown.
+- **Defenses** — every NFL defense ranked by its opponent's implied team total, with league ownership shown; the **Playoff advisor** compares Weeks 16 and 17 together.
 - **Lineup** — optimize your modeled starters for Floor, Mid, or Ceiling while respecting already-locked games.
 
 Dashboard intentionally summarizes conclusions rather than recreating projection logic. Its lineup and bench-pressure values come from the same backend optimizer used by Lineup, and its defense shortlists reuse the same ranked defense payload used by Defenses.
@@ -58,6 +58,22 @@ The lock boundary is kickoff. Sleeper's submitted starter order supplies the act
 When a main Dashboard, Players, Defenses, or Lineup odds request takes longer than a brief cache hit, a centered progress dialog blocks other app actions until loading completes. The animated bar is intentionally indeterminate because the server does not expose a reliable percentage; Dashboard also counts how many of its three sections are ready. **Cancel** stops waiting for the active browser requests, closes the dialog, and leaves already-loaded results intact; **Retry** starts a new attempt. A request already accepted by the server may continue processing after browser cancellation. Background player evidence preloads do not block navigation.
 
 Kickers are modeled from `player_kicking_points` plus its alternate ladder when available. The market is useful for ranking and start/sit comparison because it directly prices made-kick scoring, but it is intentionally **not** converted into exact Sleeper fantasy points: field-goal distance bonuses/per-yard scoring and miss penalties are unknowable from that market. Missing kicker lines remain unknown and leave K unfilled rather than creating a zero score.
+
+### Playoff defense advisor
+
+Open **Defenses → Playoff advisor** for a combined Week 16–17 DST shortlist.
+Unlike the weekly defense table, its order is based on recent opponent form,
+two-week matchup consistency, documented QB/OL/coaching context and lineup
+conflicts. The advisor includes defenses owned by other managers so you can
+monitor potential drops; ownership and market implied points are context, not
+ranking inputs. Refresh the view daily during playoff preparation.
+
+Recent team scoring is a proxy for offensive form (it includes non-offensive
+scores). Future starters and injury returns are uncertain; missing evidence
+and unavailable odds are displayed as unknown rather than assumed favorable.
+The ranking is a heuristic, not a fantasy-points projection or a guarantee of
+either week's result. Automated waiver actions and AI news synthesis are not
+included.
 
 Defense Floor/Mid/Ceiling used by Lineup is intentionally partial: it prices the points-allowed component from the opponent implied total. Sacks, turnovers and defensive touchdowns are not modeled.
 
@@ -117,6 +133,7 @@ Feature/main CI additionally builds the exact Docker image and runs Chromium aga
 - `GET /player/search?q=` (cached Sleeper directory; no sportsbook call)
 - `GET /player/odds?league_id=&roster_id=&week=this|next&name=&player_id=&mode=auto|cache|fresh` (`player_id` optional for outside-roster drill-down)
 - `GET /defenses?league_id=&roster_id=&week=this|next&mode=auto|cache|fresh`
+- `GET /defense-advisor?league_id=&roster_id=&mode=auto|cache|fresh` — Week 16–17 combined defense ranking
 - `GET /best-lineup?league_id=&roster_id=&week=this|next&target=floor|mid|ceiling&mode=auto|cache|fresh`
 
 ## Project structure
