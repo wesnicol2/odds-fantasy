@@ -236,6 +236,63 @@ export interface DefenseResponse {
   ratelimit?: string;
 }
 
+export interface AdvisorSignal {
+  status: string;
+  detail: string;
+  source: string | null;
+  projected?: boolean;
+  as_of?: string | null;
+}
+
+export interface AdvisorMatchup {
+  week: number;
+  opponent: string | null;
+  opponent_abbr: string | null;
+  game_date: string | null;
+  recent_ppg: number | null;
+  recent_games: number;
+  recent_scores?: number[];
+  trend: number | null;
+  season_rank: number | null;
+  qb: AdvisorSignal;
+  ol: AdvisorSignal;
+  coaching: AdvisorSignal;
+  conflict_players: string[] | null;
+  conflict_basis: 'week_starters' | 'current_starters' | 'unknown';
+  implied_total: number | null;
+  book_count: number;
+  score: number | null;
+  score_adjustments: {
+    base: number;
+    decline_bonus: number;
+    qb_bonus: number;
+    ol_bonus: number;
+    coaching_bonus: number;
+    conflict_penalty: number;
+  } | null;
+}
+
+export interface AdvisorDefense {
+  defense: string;
+  abbr: string;
+  rank: number | null;
+  combined_score: number | null;
+  availability: 'available' | 'taken' | 'yours' | 'unknown';
+  owner: string | null;
+  matchups: AdvisorMatchup[];
+}
+
+export interface DefenseAdvisorResponse {
+  season: string;
+  weeks: number[];
+  as_of: string | null;
+  issues: string[];
+  note: string;
+  defenses: AdvisorDefense[];
+  error?: string;
+  ratelimit?: string;
+}
+
 export interface LineupRow {
   slot: string;
   name: string;

@@ -144,6 +144,9 @@ Players, Defenses, and Lineup each accept a week context:
 
 Do not create separate top-level destinations such as “This Week Players” and “Next Week Players.”
 
+Defenses also provides a **Playoff advisor** horizon alongside the two weekly contexts.
+It evaluates Weeks 16 and 17 together, not the globally selected week.
+
 Dashboard is intentionally different: it synthesizes the current lineup decision and a two-week defense-planning horizon, so it does **not** have a global week switch.
 
 ### Blocking odds refresh
@@ -403,7 +406,26 @@ BYE teams remain visible and sort below playable defenses.
 
 Dashboard exposes only a small actionable subset. Defenses is where the user inspects the complete market.
 
-### Every defense number opens its own arithmetic
+### Playoff advisor
+
+The **Playoff advisor** horizon is a two-week acquisition and monitoring tool,
+not another primary destination. Display the server-ranked list, including
+taken defenses and unranked entries with missing evidence. Preserve the
+canonical ranking order.
+
+The two matchup columns show the opponent, recent weighted scoring and
+sample size, recent trend, season offensive rank (context only), QB/OL/coaching
+situation flags (clearly marking provisional evidence), starter conflicts
+including explicitly provisional current starters, week score, and available
+market implied totals. The combined score
+is a heuristic matchup index, **not** projected fantasy points. Surface
+unknown coverage and missing markets explicitly rather than assuming a clean
+opponent or zero points. Details expand to reveal the individual signals'
+evidence and provenance. Market totals can confirm or warn but never change
+the ranking. A user-controlled Refresh action updates advisor data in the
+selected data mode, and a timestamp identifies the returned snapshot.
+
+### Every weekly defense number opens its own arithmetic
 
 No number in Defenses is a black box. Selecting any ranked value — opponent implied total, Floor, Mid, Ceiling, or the book count — opens a defense detail panel for that team with that number's derivation already showing, and the panel's own numbers are selectable the same way, so the detail surface behaves like the table rather than dead-ending.
 

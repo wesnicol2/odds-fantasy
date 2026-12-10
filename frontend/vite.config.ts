@@ -11,6 +11,7 @@ export default defineConfig({
     proxy: {
       '/best-lineup': backend,
       '/defenses': backend,
+      '/defense-advisor': backend,
       '/health': backend,
       '/league': backend,
       '/player': backend,

@@ -14,7 +14,15 @@ from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-from . import cache_browser, live_lineup, odds_client, odds_details, ratelimit, services
+from . import (
+    cache_browser,
+    defense_advisor,
+    live_lineup,
+    odds_client,
+    odds_details,
+    ratelimit,
+    services,
+)
 from .build_info import build_info
 from .config import DEFAULT_SEASON
 from .services import list_defenses, resolve_league, resolve_user_leagues
@@ -215,6 +223,15 @@ def application(environ, start_response):
         if path == "/defenses":
             _refresh_quota_snapshot()
             data = list_defenses(**common())
+            return _json_response(start_response, "200 OK", _attach_quota(data))
+
+        if path == "/defense-advisor":
+            params = common()
+            if params["cache_mode"] not in {"auto", "cache", "fresh"}:
+                return _json_response(
+                    start_response, "400 Bad Request", {"error": "invalid_odds_data_mode"}
+                )
+            data = defense_advisor.list_defense_advisor(**params)
             return _json_response(start_response, "200 OK", _attach_quota(data))
 
         if path == "/best-lineup":

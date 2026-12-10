@@ -1,0 +1,145 @@
+.advisor-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.advisor-refresh {
+  padding: 6px 11px;
+  border: 1px solid #30445e;
+  border-radius: 3px;
+  background: #131b24;
+  color: #eef2f6;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.advisor-refresh:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.advisor-table {
+  min-width: 760px;
+}
+
+.advisor-table td {
+  vertical-align: top;
+}
+
+.advisor-table .ownership {
+  margin-top: 6px;
+}
+
+.advisor-matchup {
+  display: grid;
+  gap: 5px;
+  min-width: 220px;
+}
+
+.advisor-matchup-heading,
+.advisor-context,
+.advisor-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+
+.advisor-matchup-heading strong {
+  font-variant-numeric: tabular-nums;
+  color: #f1f4f7;
+}
+
+.advisor-matchup-heading {
+  font-size: 12px;
+}
+
+.advisor-context,
+.advisor-market,
+.advisor-conflict,
+.advisor-signal {
+  font-size: 10px;
+}
+
+.advisor-context,
+.advisor-evidence {
+  color: #8994a1;
+}
+
+.advisor-signal {
+  padding: 2px 5px;
+  background: #111820;
+  border: 1px solid #26303b;
+  border-radius: 3px;
+}
+
+.defense-advisor-view .unknown {
+  color: #8994a1;
+}
+
+.defense-advisor-view .warning {
+  color: #efb97b;
+}
+
+.advisor-market-low {
+  color: #9bc6ad;
+}
+
+.advisor-evidence {
+  margin-top: 1px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.advisor-evidence summary,
+.advisor-issues summary,
+.advisor-method summary {
+  cursor: pointer;
+  color: #b6d6ff;
+}
+
+.advisor-evidence div {
+  margin-top: 5px;
+}
+
+.advisor-issues {
+  margin-bottom: 10px;
+  color: #c8a985;
+  font-size: 11px;
+}
+
+.advisor-issues ul {
+  margin: 5px 0 0;
+  padding-left: 18px;
+}
+
+.advisor-adjustments {
+  margin: 7px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.advisor-adjustments div {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  border-top: 1px solid #26303b;
+  padding-top: 3px;
+}
+
+.advisor-adjustments dd {
+  margin: 0;
+  color: #cbd3dc;
+}
+
+.advisor-method {
+  margin-bottom: 9px;
+  color: #8994a1;
+  font-size: 11px;
+}
+
+.advisor-method p {
+  margin: 5px 0;
+}

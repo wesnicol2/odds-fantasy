@@ -1,6 +1,7 @@
 import { currentNflSeason, savedLeagueIdentity } from '../identity';
 import type { DataMode, LineupTarget, WeekWindow } from '../state/workspace';
 import type {
+  DefenseAdvisorResponse,
   DefenseResponse,
   HealthResponse,
   LeagueResolution,
@@ -120,6 +121,16 @@ export async function fetchDefenses(
   signal?: AbortSignal,
 ): Promise<DefenseResponse> {
   return fetchJson<DefenseResponse>('/defenses', commonParams(week, mode), signal);
+}
+
+export async function fetchDefenseAdvisor(
+  mode: DataMode,
+  signal?: AbortSignal,
+): Promise<DefenseAdvisorResponse> {
+  const params = identityParams();
+  if (!params) throw new MissingIdentityError();
+  params.set('mode', mode);
+  return fetchJson<DefenseAdvisorResponse>('/defense-advisor', params, signal);
 }
 
 export async function fetchBestLineup(

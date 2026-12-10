@@ -6,9 +6,16 @@ interface OddsLoadingDialogProps {
   completed: number;
   total: number;
   onCancel: () => void;
+  advisor?: boolean;
 }
 
-export function OddsLoadingDialog({ label, completed, total, onCancel }: OddsLoadingDialogProps) {
+export function OddsLoadingDialog({
+  label,
+  completed,
+  total,
+  onCancel,
+  advisor = false,
+}: OddsLoadingDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
@@ -36,22 +43,32 @@ export function OddsLoadingDialog({ label, completed, total, onCancel }: OddsLoa
       <span className="eyebrow">Odds Fantasy</span>
       <h2 id="odds-loading-title">{label}</h2>
       <p id="odds-loading-description">
-        Gathering odds and updating projections. Other controls are unavailable until this completes
-        or you cancel.
+        {advisor
+          ? 'Gathering schedule, league and opponent evidence.'
+          : 'Gathering odds and updating projections.'}{' '}
+        Other controls are unavailable until this completes or you cancel.
       </p>
       <div
         className="odds-loading-track"
         role="progressbar"
-        aria-label="Odds refresh progress"
+        aria-label={advisor ? 'Advisor refresh progress' : 'Odds refresh progress'}
         aria-valuetext={
-          total ? `${completed} of ${total} sections ready` : 'Waiting for sportsbook data'
+          total
+            ? `${completed} of ${total} sections ready`
+            : advisor
+              ? 'Waiting for advisor data'
+              : 'Waiting for sportsbook data'
         }
       >
         <span className="odds-loading-indicator" />
       </div>
       <div className="odds-loading-footer">
         <span className="odds-loading-detail" role="status">
-          {total ? `${completed} of ${total} sections ready` : 'Waiting for sportsbook response…'}
+          {total
+            ? `${completed} of ${total} sections ready`
+            : advisor
+              ? 'Waiting for advisor response…'
+              : 'Waiting for sportsbook response…'}
         </span>
         <button ref={cancelRef} type="button" className="odds-loading-cancel" onClick={onCancel}>
           Cancel
