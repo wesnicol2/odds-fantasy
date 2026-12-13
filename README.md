@@ -159,3 +159,28 @@ The repository does not keep a second hand-written production UI. Docker builds 
 ## Deployment
 
 See `CONTRIBUTING.md`. Changes move strictly `dev/*` → `feature/*` → `main`.
+
+### Diagnosing slow odds loading
+
+Odds data endpoints emit request-correlated JSON lines prefixed with `[perf]` by
+default (`ODDS_PERF_LOG=0` disables them). They include total server latency,
+HTTP status, response bytes, week/mode, cache outcomes, provider/network timing,
+disk writes and lock waits, Sleeper calls, quota refresh, projection/curve
+generation, lineup optimization and JSON serialization. No full URLs, API keys,
+league IDs, or player names are included in these diagnostic lines.
+
+After the test image is running, reproduce a slow load in Auto mode, repeat
+immediately for a warm-cache comparison, and optionally test Cache mode.
+Avoid Fresh unless deliberately testing a provider refresh; it can spend quota.
+
+```sh
+docker logs --since 15m odds-fantasy-test 2>&1 | grep '\[perf\]'
+```
+
+Filter by the `request_id` from a slow `stage=request` line to compare stages.
+The browser console also reports the same request ID, time to response headers,
+body transfer/JSON parsing, and server timing. These timings overlap when work
+runs concurrently; don't add child spans together to calculate request latency.
+Browser logs measure HTTP time, not React rendering or time spent on browser
+cache hits. The diagnostics neither change cache policy nor make extra provider
+requests.

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from statistics import median
 
-from . import odds_client, ratelimit
+from . import odds_client, perf, ratelimit
 from .defense import implied_team_total
 from .graph_data import distribution_graph
 from .market_math import collect_anchors
@@ -220,6 +220,7 @@ def _game_line_context(event_odds: object, team: str) -> dict:
     }
 
 
+@perf.timed("player.matchup")
 def _player_matchup(
     context: dict,
     target_alias: str,
@@ -266,6 +267,7 @@ def _player_matchup(
     }
 
 
+@perf.timed("player.details")
 def get_player_odds_details(
     username: str,
     season: str,

@@ -19,6 +19,7 @@ import bisect
 import random
 from dataclasses import dataclass, field
 
+from . import perf
 from .aggregator import PLAYER_POSITION_META_KEY
 from .market_math import (
     CountDistribution,
@@ -133,6 +134,7 @@ def percentile(sorted_values: list[float], q: float) -> float:
     return sorted_values[lower] * (1.0 - fraction) + sorted_values[upper] * fraction
 
 
+@perf.timed("projection.curve")
 def survival_curve(samples: list[float], points: int = DEFAULT_DRAWS) -> list[dict[str, float]]:
     """Display ``P(FP >= x)`` from the exact projection samples.
 
@@ -353,6 +355,7 @@ def combined_stat_range(
     )
 
 
+@perf.timed("projection.model")
 def project_player(
     per_bookmaker_odds: dict,
     scoring_rules: dict | ScoringConfig,

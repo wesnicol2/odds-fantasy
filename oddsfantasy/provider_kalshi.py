@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import requests
 from requests.adapters import HTTPAdapter
 
+from . import perf
 from .provider_cache import JsonProviderCache
 from .provider_contract import (
     ProviderDiagnostic,
@@ -163,12 +164,14 @@ class KalshiProvider:
             return cached
         if mode == "cache":
             raise CacheMiss(key)
-        response = self.session.get(url, params=params, timeout=REQ_TIMEOUT)
-        response.raise_for_status()
-        data = response.json()
+        with perf.span("kalshi.network", method="GET"):
+            response = self.session.get(url, params=params, timeout=REQ_TIMEOUT)
+            response.raise_for_status()
+            data = response.json()
         self.cache.put(key, data)
         return data
 
+    @perf.timed("kalshi.fetch")
     def fetch_quotes(self, request: ProviderRequest) -> ProviderResult:
         quotes: list[StatContractQuote] = []
         diagnostics: list[ProviderDiagnostic] = []
