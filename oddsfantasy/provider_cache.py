@@ -8,6 +8,7 @@ import threading
 import time
 from typing import Any
 
+from . import perf
 from .config import DATA_DIR
 
 
@@ -27,7 +28,10 @@ class JsonProviderCache:
             if self._loaded:
                 return
             try:
-                with open(self.path, encoding="utf-8") as handle:
+                with (
+                    perf.span("provider.cache.disk_read", provider=self.provider_id),
+                    open(self.path, encoding="utf-8") as handle,
+                ):
                     raw = json.load(handle)
                 self._entries = raw if isinstance(raw, dict) else {}
             except (OSError, ValueError):
@@ -35,6 +39,15 @@ class JsonProviderCache:
             self._loaded = True
 
     def get(self, key: str, mode: str) -> Any | None:
+        result = self._get(key, mode)
+        perf.emit(
+            "provider.cache",
+            provider=self.provider_id,
+            result="hit" if result is not None else "bypass" if mode == "fresh" else "miss",
+        )
+        return result
+
+    def _get(self, key: str, mode: str) -> Any | None:
         self._load()
         if mode == "fresh":
             return None
@@ -56,9 +69,14 @@ class JsonProviderCache:
             try:
                 os.makedirs(DATA_DIR, exist_ok=True)
                 tmp = f"{self.path}.tmp"
-                with open(tmp, "w", encoding="utf-8") as handle:
-                    json.dump(self._entries, handle, separators=(",", ":"))
-                os.replace(tmp, self.path)
+                with perf.span(
+                    "provider.cache.disk_write",
+                    provider=self.provider_id,
+                    entries=len(self._entries),
+                ):
+                    with open(tmp, "w", encoding="utf-8") as handle:
+                        json.dump(self._entries, handle, separators=(",", ":"))
+                    os.replace(tmp, self.path)
             except OSError:
                 # The cache is an optimization; a read-only filesystem must not
                 # turn valid provider evidence into an application failure.

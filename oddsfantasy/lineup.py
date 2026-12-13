@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from functools import cache
 
+from . import perf
+
 DEFAULT_STARTERS = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF"]
 SLOT_ELIGIBILITY: dict[str, set[str]] = {
     "QB": {"QB"},
@@ -42,6 +44,7 @@ def _starter_slots(roster_positions: list[str] | None) -> tuple[list[str], list[
     return modeled, unmodeled
 
 
+@perf.timed("lineup.optimize")
 def build_best_lineup(
     players: list[dict],
     target: str = "mid",

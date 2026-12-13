@@ -7,6 +7,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 
+from . import perf
 from .provider_contract import (
     BenchmarkQuote,
     GameRef,
@@ -118,6 +119,7 @@ def _failed_result(provider_id: str, exc: Exception) -> ProviderResult:
     )
 
 
+@perf.timed("providers.collect")
 def collect_provider_evidence(
     event_odds_by_game: dict[str, object],
     planned_games: dict[str, object],
@@ -153,7 +155,7 @@ def collect_provider_evidence(
     if request.games and tasks:
         with ThreadPoolExecutor(max_workers=min(len(tasks), 4)) as executor:
             futures = {
-                executor.submit(provider.fetch_quotes, request): provider_id
+                perf.submit(executor, provider.fetch_quotes, request): provider_id
                 for provider_id, provider in tasks.items()
             }
             for future in as_completed(futures):

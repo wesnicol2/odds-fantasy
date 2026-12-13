@@ -7,7 +7,7 @@ import math
 from collections import defaultdict
 from statistics import mean
 
-from . import advisor_data, odds_client, services, sleeper_api
+from . import advisor_data, odds_client, perf, services, sleeper_api
 from .config import SLEEPER_TO_ODDSAPI_TEAM
 from .defense import opponent_implied_breakdown
 from .lineup import IGNORED_SLOTS
@@ -451,6 +451,7 @@ def _playoff_odds(
     return output, issues
 
 
+@perf.timed("defense.advisor")
 def list_defense_advisor(
     username: str,
     season: str,
