@@ -25,7 +25,7 @@ from functools import partial
 
 import requests
 
-from . import sleeper_api
+from . import perf, sleeper_api
 from .config import SLEEPER_TO_ODDSAPI_TEAM
 from .provider_cache import JsonProviderCache
 
@@ -255,6 +255,7 @@ def _reserve_suffix(roster_week: int, target_week: int) -> str:
     return f"Week {roster_week} roster; Week {target_week} return date not confirmed."
 
 
+@perf.timed("advisor.download")
 def _download(url: str) -> bytes:
     response = requests.get(url, timeout=(5, 20))
     response.raise_for_status()
@@ -668,6 +669,7 @@ def build_signals(
     return result
 
 
+@perf.timed("advisor.datasets")
 def load_advisor_data(season: str, fresh: bool = False, cache_mode: str = "auto") -> dict:
     """Load public sources independently; missing/failed files leave explicit unknowns."""
     season = str(season)
@@ -708,7 +710,7 @@ def load_advisor_data(season: str, fresh: bool = False, cache_mode: str = "auto"
     ]
     with ThreadPoolExecutor(max_workers=4) as pool:
         games_result, injuries_result, snaps_result, rosters_result = [
-            future.result() for future in [pool.submit(loader) for loader in loaders]
+            future.result() for future in [perf.submit(pool, loader) for loader in loaders]
         ]
     games, games_at, games_issue = games_result
     injuries, injuries_at, injuries_issue = injuries_result

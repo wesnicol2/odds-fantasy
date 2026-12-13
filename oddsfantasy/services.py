@@ -7,7 +7,7 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from . import odds_client, ratelimit, sleeper_api
+from . import odds_client, perf, ratelimit, sleeper_api
 from .aggregator import aggregate_by_week
 from .config import (
     SLEEPER_ODDS_API_PLAYER_NAME_MAPPING,
@@ -36,6 +36,7 @@ class OddsFetchMap(dict):
     fetch_diagnostics: tuple[dict, ...] = ()
 
 
+@perf.timed("sleeper.identity")
 def _resolve_identity(
     username: str,
     season: str,
@@ -95,6 +96,7 @@ def resolve_league(league_id: str) -> dict:
     }
 
 
+@perf.timed("sleeper.roster_positions")
 def _resolve_roster_positions(username: str, season: str, league_id: str | None) -> list[str]:
     try:
         if league_id:
@@ -108,6 +110,7 @@ def _resolve_roster_positions(username: str, season: str, league_id: str | None)
         return []
 
 
+@perf.timed("odds_api.player_batch")
 def _fetch_odds(
     planned_games: dict[str, object], cache_mode: str, regions: str = "us"
 ) -> OddsFetchMap:
@@ -130,7 +133,7 @@ def _fetch_odds(
     diagnostics: list[dict] = []
     workers = min(8, len(planned_games))
     with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
-        futures = {executor.submit(task, item): item[0] for item in planned_games.items()}
+        futures = {perf.submit(executor, task, item): item[0] for item in planned_games.items()}
         for future in as_completed(futures):
             game_id = futures[future]
             try:
@@ -153,6 +156,12 @@ def _fetch_odds(
                         "provider_market_id": None,
                     }
                 )
+    perf.emit(
+        "odds_api.player_batch.counts",
+        games=len(planned_games),
+        failed=len(diagnostics),
+        workers=workers,
+    )
     output.fetch_diagnostics = tuple(diagnostics)
     return output
 
@@ -165,6 +174,7 @@ def _context_cache() -> dict:
     return cache
 
 
+@perf.timed("week.context")
 def _load_week_context(
     username: str,
     season: str,
@@ -187,7 +197,9 @@ def _load_week_context(
     if not fresh and key in cache:
         cached_at, context = cache[key]
         if now - cached_at < ttl:
+            perf.emit("week.cache", result="hit", age_s=round(now - cached_at, 2))
             return context
+    perf.emit("week.cache", result="bypass" if fresh else "miss", overlay=bool(extra_player_id))
 
     try:
         roster = _resolve_identity(username, season, league_id, roster_id)
@@ -231,16 +243,18 @@ def _load_week_context(
         cache[key] = (now, context)
         return context
 
-    planned_all = plan_relevant_games_and_markets(
-        roster,
-        windows,
-        regions=region,
-        cache_mode=effective_mode,
-        events=events,
-    )
+    with perf.span("week.plan"):
+        planned_all = plan_relevant_games_and_markets(
+            roster,
+            windows,
+            regions=region,
+            cache_mode=effective_mode,
+            events=events,
+        )
     planned = planned_all.get(week, {})
     event_odds = _fetch_odds(planned, cache_mode=effective_mode, regions=region)
-    players_odds = aggregate_by_week(event_odds, planned)
+    with perf.span("week.aggregate", games=len(planned)):
+        players_odds = aggregate_by_week(event_odds, planned)
     provider_diagnostics = tuple(getattr(event_odds, "fetch_diagnostics", ()) or ()) + tuple(
         getattr(players_odds, "provider_diagnostics", ()) or ()
     )
@@ -310,6 +324,7 @@ def _player_data_status(issues: list[dict]) -> str:
     return "degraded" if issues else "ok"
 
 
+@perf.timed("projection.report")
 def compute_projections(
     username: str,
     season: str,
@@ -399,6 +414,7 @@ def compute_projections(
     return payload
 
 
+@perf.timed("sleeper.defense_ownership")
 def _defense_ownership_map(
     username: str,
     season: str,
@@ -454,6 +470,7 @@ def _defense_ownership_map(
         return {}, None
 
 
+@perf.timed("odds_api.game_lines_batch")
 def _fetch_game_lines(events: list[dict], cache_mode: str, region: str) -> dict[str, object]:
     """Fetch spreads + totals once per game, concurrently."""
     if not events:
@@ -471,7 +488,7 @@ def _fetch_game_lines(events: list[dict], cache_mode: str, region: str) -> dict[
 
     output: dict[str, object] = {}
     with ThreadPoolExecutor(max_workers=min(8, len(events))) as executor:
-        futures = [executor.submit(task, event) for event in events]
+        futures = [perf.submit(executor, task, event) for event in events]
         for future in as_completed(futures):
             try:
                 game_id, data = future.result()
@@ -488,6 +505,7 @@ def _parse_commence_time(value: str) -> dt.datetime | None:
         return None
 
 
+@perf.timed("defense.report")
 def list_defenses(
     username: str,
     season: str,
@@ -506,7 +524,9 @@ def list_defenses(
     if not fresh and key in cache:
         cached_at, payload = cache[key]
         if now - cached_at < ttl:
+            perf.emit("defense.cache", result="hit", age_s=round(now - cached_at, 2))
             return payload
+    perf.emit("defense.cache", result="bypass" if fresh else "miss")
 
     effective_mode = "fresh" if fresh else cache_mode
     events = odds_client.get_nfl_events(regions=region, mode=effective_mode)

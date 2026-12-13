@@ -40,12 +40,37 @@ async function fetchJson<T extends { error?: string }>(
   signal?: AbortSignal,
 ): Promise<T> {
   const query = params.toString();
-  const response = await fetch(query ? `${path}?${query}` : path, requestInit(signal));
-  const payload = (await response.json()) as T;
-  if (!response.ok) {
-    throw new Error(payload.error || `Request failed (${response.status}).`);
+  const started = performance.now();
+  let headersAt: number | undefined;
+  let response: Response | undefined;
+  let outcome = 'ok';
+  try {
+    response = await fetch(query ? `${path}?${query}` : path, requestInit(signal));
+    headersAt = performance.now();
+    const payload = (await response.json()) as T;
+    if (!response.ok) {
+      throw new Error(payload.error || `Request failed (${response.status}).`);
+    }
+    return payload;
+  } catch (error) {
+    outcome = signal?.aborted ? 'aborted' : 'error';
+    throw error;
+  } finally {
+    const requestId = response?.headers.get('X-Request-ID');
+    if (requestId) {
+      const finished = performance.now();
+      console.info('[perf]', {
+        requestId,
+        route: path,
+        status: response?.status,
+        outcome,
+        headersMs: headersAt === undefined ? null : Math.round(headersAt - started),
+        bodyAndParseMs: headersAt === undefined ? null : Math.round(finished - headersAt),
+        elapsedMs: Math.round(finished - started),
+        serverTiming: response?.headers.get('Server-Timing'),
+      });
+    }
   }
-  return payload;
 }
 
 function commonParams(week: WeekWindow, mode: DataMode): URLSearchParams {

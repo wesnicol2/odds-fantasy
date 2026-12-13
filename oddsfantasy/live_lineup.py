@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from . import ratelimit, services, sleeper_api
+from . import perf, ratelimit, services, sleeper_api
 from .config import SLEEPER_TO_ODDSAPI_TEAM
 from .lineup import DEFAULT_STARTERS, IGNORED_SLOTS, SLOT_ELIGIBILITY, build_best_lineup
 
@@ -198,6 +198,7 @@ def _resolve_league_and_roster(
     return resolved_league_id, selected_roster_id
 
 
+@perf.timed("sleeper.live_state")
 def load_live_state(
     *,
     username: str,
@@ -321,6 +322,7 @@ def compute_projections(**params) -> dict:
     return result
 
 
+@perf.timed("lineup.report")
 def compute_best_lineup(
     username: str,
     season: str,

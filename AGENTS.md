@@ -245,3 +245,12 @@ This catches broken multi-stage Docker builds, compiled static assets, React wir
 - Process changes: update CONTRIBUTING explicitly.
 - Durable model behavior belongs in `docs/fantasy-projection-methodology.md`.
 - Durable UI and visualization behavior belongs in `docs/design.md`; implementation choices stay here.
+
+## Odds loading diagnostics
+
+`perf.py` scopes timing logs to odds-data HTTP requests, with a server-generated
+request ID propagated to provider worker threads. Use static stage labels and
+safe numeric/cache metadata only; never log provider URLs, raw exceptions, or
+user/player identity in these lines. `Server-Timing` and `X-Request-ID` correlate
+browser HTTP timings with the server. Instrumentation must not trigger refreshes,
+alter cache behavior, or treat concurrent timings as additive.

@@ -20,6 +20,7 @@ from . import (
     live_lineup,
     odds_client,
     odds_details,
+    perf,
     ratelimit,
     services,
 )
@@ -44,7 +45,8 @@ except Exception:
 
 
 def _json_response(start_response: Callable, status: str, payload: dict):
-    body = json.dumps(payload, indent=2).encode("utf-8")
+    with perf.span("response.serialize"):
+        body = json.dumps(payload, indent=2).encode("utf-8")
     headers = [
         ("Content-Type", "application/json; charset=utf-8"),
         ("Content-Length", str(len(body))),
@@ -68,6 +70,7 @@ def _dprint(*args) -> None:
         print(*args, flush=True)
 
 
+@perf.timed("quota.refresh")
 def _refresh_quota_snapshot() -> None:
     """Best-effort current quota check; never make app data depend on it."""
     try:
@@ -106,7 +109,61 @@ def _serve_static(start_response: Callable, rel_path: str):
     return [body]
 
 
+_PERF_ROUTES = {
+    "/projections",
+    "/best-lineup",
+    "/defenses",
+    "/player/odds",
+    "/defense-advisor",
+    "/quota",
+}
+
+
 def application(environ, start_response):
+    path = environ.get("PATH_INFO", "/")
+    if path not in _PERF_ROUTES or not perf.enabled():
+        return _application(environ, start_response)
+    with perf.request_scope() as request_id:
+        start = time.perf_counter()
+        status_code = 500
+        response_size = 0
+        query = parse_qs(environ.get("QUERY_STRING", ""))
+        mode = query.get("mode", ["auto"])[0]
+        week = query.get("week", ["this"])[0]
+        if query.get("fresh", ["0"])[0] in {"1", "true", "True"}:
+            mode = "fresh"
+        mode = mode if mode in {"auto", "cache", "fresh"} else "other"
+        week = week if week in {"this", "next"} else "other"
+
+        def timed_response(status, headers):
+            nonlocal status_code, response_size
+            status_code = int(status.split()[0])
+            response_size = int(dict(headers).get("Content-Length", "0"))
+            return start_response(
+                status,
+                [
+                    *headers,
+                    ("X-Request-ID", request_id),
+                    ("Server-Timing", f"app;dur={perf.elapsed_ms(start)}"),
+                    ("Access-Control-Expose-Headers", "X-Request-ID, Server-Timing"),
+                ],
+            )
+
+        try:
+            return _application(environ, timed_response)
+        finally:
+            perf.emit(
+                "request",
+                route=path,
+                week=week,
+                mode=mode,
+                status=status_code,
+                bytes=response_size,
+                elapsed_ms=perf.elapsed_ms(start),
+            )
+
+
+def _application(environ, start_response):
     path = environ.get("PATH_INFO", "/")
     query = parse_qs(environ.get("QUERY_STRING", ""))
 

@@ -4,6 +4,7 @@ import time
 
 import requests
 
+from . import perf
 from .config import DATA_DIR, SLEEPER_TO_ODDSAPI_TEAM
 
 SLEEPER_ROOT_URL = "https://api.sleeper.app"
@@ -69,6 +70,7 @@ def get_user_sleeper_data(username, season):
     return None
 
 
+@perf.timed("sleeper.user")
 def get_user_id(username):
     """
     Fetch the Sleeper user ID for a given username.
@@ -79,6 +81,7 @@ def get_user_id(username):
     return response.json()["user_id"]
 
 
+@perf.timed("sleeper.leagues")
 def get_user_leagues(user_id, season):
     """
     Fetch all leagues for a user in a given season.
@@ -89,6 +92,7 @@ def get_user_leagues(user_id, season):
     return response.json()
 
 
+@perf.timed("sleeper.rosters")
 def get_league_rosters(league_id):
     """
     Fetch all rosters for a given league.
@@ -99,6 +103,7 @@ def get_league_rosters(league_id):
     return response.json()
 
 
+@perf.timed("sleeper.matchups")
 def get_league_matchups(league_id, week):
     """Fetch one league's submitted starters and live points for an NFL week."""
     url = f"{SLEEPER_BASE_URL}/league/{league_id}/matchups/{week}"
@@ -107,6 +112,7 @@ def get_league_matchups(league_id, week):
     return response.json()
 
 
+@perf.timed("sleeper.state")
 def get_nfl_state():
     """Fetch Sleeper's current NFL season/week state."""
     url = f"{SLEEPER_BASE_URL}/state/nfl"
@@ -115,6 +121,7 @@ def get_nfl_state():
     return response.json()
 
 
+@perf.timed("sleeper.schedule")
 def get_nfl_schedule(season, season_type="regular"):
     """Fetch the stable season schedule once per process.
 
@@ -141,6 +148,7 @@ def get_nfl_schedule(season, season_type="regular"):
     return rows
 
 
+@perf.timed("sleeper.users")
 def get_league_users(league_id):
     """
     Fetch all user profiles for a given league to map owner_id -> display_name/username.
@@ -160,6 +168,7 @@ def get_league_id_for_user(username, season):
     return leagues[0]["league_id"], user_id
 
 
+@perf.timed("sleeper.league")
 def get_league(league_id):
     """
     Fetch a Sleeper league's own metadata directly by ID -- no username
